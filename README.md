@@ -115,42 +115,51 @@ hardware threads, which we included on purpose to see the effect.
 
 ## Results
 
-These numbers come from `python scripts/run_experiments.py --quick` (8000x8000 main image,
-4000x4000 for the schedule/mode/kernel tests, 40 4K images for the batch). Raw data is in `results/`
-and the graphs are in `figures/`. Every parallel output matched the sequential one (`correct = 1`
-in all csv files). The full-size run (20000x20000, 500 images) uses the same commands without `--quick`.
+The main thread-scaling test uses an 8000x8000 image and the other tests use smaller images (stated in each paragraph), with 3 runs per setting (median). Raw data is in `results/`, graphs are in `figures/`. Every parallel output matched the
+sequential one (`correct = 1` in every csv). We first tried 20000x20000 for the thread-scaling test
+and kept that data in `results/scaling_20000.csv`, but we used 8000x8000 for everything else because
+the big image makes each run take minutes.
 
-**Thread scaling (rows, static, 8000x8000).** Speedup at 8 threads is only about 2.7x for blur, sharpen,
-Sobel and Laplacian, and 16 threads gives no extra gain (2.7 to 2.85x). The machine has 4 cores / 8 threads,
-and these filters do little work per byte loaded, so they are limited by memory bandwidth and by
-hyper-threading sharing cores rather than by the parallel code.
+**Thread scaling (rows, static, 8000x8000).** At 8 threads the speedup is 2.7x to 3.2x, and 16 threads
+adds almost nothing. The machine has 4 cores / 8 hardware threads and these filters do little work per
+byte loaded, so memory bandwidth and hyper-threading limit the speedup, not the parallel code.
 
 | filter    | 1 thread (s) | 8 threads (s) | speedup | efficiency |
 |-----------|--------------|---------------|---------|------------|
-| blur 5x5  | 3.63         | 1.32          | 2.73    | 0.34       |
-| sharpen   | 1.71         | 0.63          | 2.81    | 0.35       |
-| sobel     | 0.28         | 0.10          | 2.73    | 0.34       |
-| laplacian | 0.96         | 0.36          | 2.69    | 0.34       |
+| blur 5x5  | 3.17         | 1.02          | 2.65    | 0.33       |
+| sharpen   | 1.70         | 0.52          | 3.24    | 0.41       |
+| sobel     | 0.29         | 0.084         | 3.18    | 0.40       |
+| laplacian | 1.00         | 0.38          | 2.88    | 0.36       |
 
-**Schedules.** static, static:1, dynamic, dynamic:16 and guided all land between 2.63x and 2.70x at 8 threads
-(blur 5x5, 4000x4000). Every row costs the same, so the schedule makes no real difference and static is
-the cheapest choice.
+On the 20000x20000 image (`scaling_20000.csv`) sharpen, Sobel and Laplacian reached 4.2x to 4.5x at 8
+threads, so larger images scale somewhat better. The blur number from that run (1.4x) looks disturbed by
+background load or throttling and should not be trusted.
 
-**Rows vs tiles vs pixels.** Tiles of 256x64 and 64x64 match the row version (2.65x at 8 threads, blur 7x7).
-Very wide flat tiles (1024x16) and 512x256 tiles were clearly worse in the single-thread time
-(5.5 s and 5.1 s against 1.5 s), so tile shape matters. Per-pixel parallelism is slower than rows
-(3.6x vs 4.3x with static, 2.1x with dynamic at 8 threads on 2000x2000), because each iteration is tiny and
-the scheduling overhead is visible.
+**Schedules (blur and Sobel, 4000x4000).** static, static:1, dynamic, dynamic:16 and guided are all
+within a few percent of each other (about 3.4x for blur, 3.8x to 4.1x for Sobel at 8 threads). Every row
+costs the same, so the schedule hardly matters and static is the cheapest choice.
 
-**Batch of 4K images.** For blur the three strategies end up close (outer 4.4x, inner 3.9x, nested 4.1x at 8
-threads). For Sobel, outer is best (4.5x vs 3.6x for inner), since splitting one cheap image across threads
-costs more than processing whole images independently. Nested is about the same as outer.
+**Rows vs tiles vs pixels.** Tiles of 64x64, 256x64 and 512x256 are about the same as plain rows
+(3.2x to 3.4x at 8 threads, blur 7x7, 4000x4000). Per-pixel parallelism is worse: with dynamic scheduling it only
+reaches 1.3x on 2000x2000 against 3.4x for rows (static pixels: 2.8x), because each iteration is tiny and the scheduling
+overhead dominates. At one thread the tile shape also matters: 512x256 took 1.66 s against 1.33 s for
+256x64 (4000x4000).
 
-**Caveats.** The kernel-size test (`results/kernel.csv`) is noisy: for example the sequential 9x9 blur took
-10.1 s and the 15x15 blur 8.8 s, and the 25x25 row version at 1 thread was slower than sequential. This was
-probably caused by other load and CPU throttling on the laptop, so those rows should be re-run on a quiet
-machine (`python scripts/run_experiments.py --quick --only kernel`) before drawing conclusions from them.
-Times are medians of 3 runs on a single laptop.
+**Kernel size (blur, 4000x4000).** Bigger kernels do more work per loaded byte, so scaling improves with size
+(2.5x to 3.6x for 5x5 to 25x25). The 3x3 row (6.5x) is not believable because its sequential baseline was
+slower than the 5x5 one, which is measurement noise on the laptop. Re-run on a quiet machine before quoting it.
+
+**Image size.** Small images scale better for the cheap Sobel filter in this run (5.0x at 1000x1000 against
+3.6x at 8000x8000), which is the opposite of what we expected; the sequential times at 1000x1000 are only a few
+milliseconds, so these are easily distorted by timer resolution and cache effects.
+
+**Batch of 4K images (40 images).** At 8 threads, outer parallelism (one image per thread) is best for Sobel
+(4.2x against 3.5x for inner and 3.7x for nested). For blur all three are close (3.3x, 3.0x, 3.2x).
+Splitting one cheap image across threads costs more than processing whole images independently.
+
+**Caveats.** All data comes from one laptop with 4 cores, the timings are noisy (we saw a few odd values,
+noted above), and the batch used 40 images and the size/kernel tests used reduced sizes to keep the runs
+short.
 
 Graphs: `figures/speedup_vs_threads.png`, `efficiency_vs_threads.png`, `time_vs_threads.png`, `schedules.png`,
 `rows_vs_tiles.png`, `granularity.png`, `kernel_size.png`, `kernel_time.png`, `speedup_vs_size.png`,
