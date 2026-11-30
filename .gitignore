@@ -8,3 +8,4 @@ dataset/
 batch_out/
 __pycache__/
 samples/*.png
+*.log

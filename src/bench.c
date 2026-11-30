@@ -177,7 +177,7 @@ int main(int argc, char **argv)
                     double tp, tpmed = time_job(&pj, reps, &tp);
                     double sp = tseq / tp, eff = sp / threads[ti];
 
-                    int ok = 1;
+                    int ok = -1;   /* -1 in the csv means "not checked" */
                     const char *msg = "-";
                     if (check) {
                         size_t nd;

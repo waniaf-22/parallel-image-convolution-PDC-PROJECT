@@ -63,6 +63,12 @@ batch --gen dataset -N 2000            # write 2000 4K jpgs to a folder
 batch -d dataset -N 2000 -f sobel      # then run on the folder
 ```
 
+Watch the cores work (CPU load per core with 1 thread, then 8 threads):
+
+```
+powershell -ExecutionPolicy Bypass -File scripts/live_demo.ps1
+```
+
 All experiments + graphs:
 
 ```
@@ -115,51 +121,52 @@ hardware threads, which we included on purpose to see the effect.
 
 ## Results
 
-The main thread-scaling test uses an 8000x8000 image and the other tests use smaller images (stated in each paragraph), with 3 runs per setting (median). Raw data is in `results/`, graphs are in `figures/`. Every parallel output matched the
-sequential one (`correct = 1` in every csv). We first tried 20000x20000 for the thread-scaling test
-and kept that data in `results/scaling_20000.csv`, but we used 8000x8000 for everything else because
-the big image makes each run take minutes.
+Raw data is in `results/` and the graphs are in `figures/`. How the numbers are made: every setting
+is run once as a warm-up and then 3 times. Speedup uses the fastest of the 3 runs (the laptop is noisy), and the
+csv files keep the median as well. The thread-scaling test uses 8000x8000. The other tests use smaller
+images (given below) because the biggest runs take hours. We also ran thread scaling once on 20000x20000
+(`results/scaling_20000.csv`).
 
-**Thread scaling (rows, static, 8000x8000).** At 8 threads the speedup is 2.7x to 3.2x, and 16 threads
-adds almost nothing. The machine has 4 cores / 8 hardware threads and these filters do little work per
-byte loaded, so memory bandwidth and hyper-threading limit the speedup, not the parallel code.
+**Correctness.** The parallel output matched the sequential output in every run that checked it. The
+scaling runs were done with `--no-check` to save memory, so in those csv files the `correct` column is 1 only
+because nothing was compared. We checked the same 8000x8000 rows/static/8 threads runs separately afterwards and all
+four filters matched. Newer runs write -1 in that column when the check is skipped.
 
-| filter    | 1 thread (s) | 8 threads (s) | speedup | efficiency |
-|-----------|--------------|---------------|---------|------------|
-| blur 5x5  | 3.17         | 1.02          | 2.65    | 0.33       |
-| sharpen   | 1.70         | 0.52          | 3.24    | 0.41       |
-| sobel     | 0.29         | 0.084         | 3.18    | 0.40       |
-| laplacian | 1.00         | 0.38          | 2.88    | 0.36       |
+**Thread scaling (rows, static, 8000x8000).** At 8 threads the speedup is about 2.7x to 3.2x and 16 threads adds
+almost nothing. The CPU has 4 cores and 8 hardware threads, and these filters read a lot of memory for little
+arithmetic, so memory speed and hyper-threading are the limit, not the code.
 
-On the 20000x20000 image (`scaling_20000.csv`) sharpen, Sobel and Laplacian reached 4.2x to 4.5x at 8
-threads, so larger images scale somewhat better. The blur number from that run (1.4x) looks disturbed by
-background load or throttling and should not be trusted.
+| filter    | sequential (s) | 8 threads (s) | speedup | efficiency |
+|-----------|----------------|---------------|---------|------------|
+| blur 5x5  | 2.66           | 1.00          | 2.65    | 0.33       |
+| sharpen   | 1.65           | 0.51          | 3.24    | 0.41       |
+| sobel     | 0.261          | 0.082         | 3.18    | 0.40       |
+| laplacian | 1.01           | 0.35          | 2.88    | 0.36       |
 
-**Schedules (blur and Sobel, 4000x4000).** static, static:1, dynamic, dynamic:16 and guided are all
-within a few percent of each other (about 3.4x for blur, 3.8x to 4.1x for Sobel at 8 threads). Every row
-costs the same, so the schedule hardly matters and static is the cheapest choice.
+On 20000x20000 sharpen, Sobel and Laplacian got 4.2x to 4.5x at 8 threads, so bigger images scale a bit better.
+The blur result from that run (1.4x) looks wrong, probably from background load, so we don't use it.
 
-**Rows vs tiles vs pixels.** Tiles of 64x64, 256x64 and 512x256 are about the same as plain rows
-(3.2x to 3.4x at 8 threads, blur 7x7, 4000x4000). Per-pixel parallelism is worse: with dynamic scheduling it only
-reaches 1.3x on 2000x2000 against 3.4x for rows (static pixels: 2.8x), because each iteration is tiny and the scheduling
-overhead dominates. At one thread the tile shape also matters: 512x256 took 1.66 s against 1.33 s for
-256x64 (4000x4000).
+**Schedules (blur 5x5 and Sobel, 4000x4000).** static, static:1, dynamic, dynamic:16 and guided are all within a few
+percent of each other (blur about 3.4x, Sobel 3.8x to 4.1x at 8 threads). Every row costs the same, so there is
+nothing for dynamic to balance and static is the cheapest.
 
-**Kernel size (blur, 4000x4000).** Bigger kernels do more work per loaded byte, so scaling improves with size
-(2.5x to 3.6x for 5x5 to 25x25). The 3x3 row (6.5x) is not believable because its sequential baseline was
-slower than the 5x5 one, which is measurement noise on the laptop. Re-run on a quiet machine before quoting it.
+**Rows vs tiles vs pixels.** Tiles of 64x64, 256x64 and 512x256 are about as fast as plain rows (3.2x to 3.4x
+at 8 threads, blur 7x7, 4000x4000). Per-pixel tasks are much worse: on 2000x2000 with dynamic scheduling it only
+reaches 1.3x, against 3.4x for rows, because the scheduling cost is bigger than the work in one pixel.
 
-**Image size.** Small images scale better for the cheap Sobel filter in this run (5.0x at 1000x1000 against
-3.6x at 8000x8000), which is the opposite of what we expected; the sequential times at 1000x1000 are only a few
-milliseconds, so these are easily distorted by timer resolution and cache effects.
+**Kernel size (blur, 4000x4000).** Bigger kernels scale a bit better (2.5x to 3.6x for 5x5 up to 25x25 at 8 threads)
+because each loaded byte is used more. The 3x3 result (6.5x) is not believable: its sequential time was slower than
+the 5x5 one, so that is noise. This test should be repeated on a quiet machine.
 
-**Batch of 4K images (40 images).** At 8 threads, outer parallelism (one image per thread) is best for Sobel
-(4.2x against 3.5x for inner and 3.7x for nested). For blur all three are close (3.3x, 3.0x, 3.2x).
-Splitting one cheap image across threads costs more than processing whole images independently.
+**Image size (1000 to 8000).** Sobel looked better on the smallest image (5.0x at 1000x1000, 3.6x at 8000x8000).
+We did not expect that. A 1000x1000 Sobel takes only a few milliseconds, so timer resolution and cache effects
+probably explain it.
 
-**Caveats.** All data comes from one laptop with 4 cores, the timings are noisy (we saw a few odd values,
-noted above), and the batch used 40 images and the size/kernel tests used reduced sizes to keep the runs
-short.
+**Batch of 4K images (40 images).** At 8 threads outer is best for Sobel (4.2x, against 3.5x for inner and 3.7x for
+nested). For blur they are close (3.3x, 3.0x, 3.2x). Nested did not help.
+
+**Limits.** Everything was measured on one 4-core laptop under Windows, the timings are noisy, and the size, kernel and
+batch tests used reduced sizes (the batch has 40 images, not 500).
 
 Graphs: `figures/speedup_vs_threads.png`, `efficiency_vs_threads.png`, `time_vs_threads.png`, `schedules.png`,
 `rows_vs_tiles.png`, `granularity.png`, `kernel_size.png`, `kernel_time.png`, `speedup_vs_size.png`,
