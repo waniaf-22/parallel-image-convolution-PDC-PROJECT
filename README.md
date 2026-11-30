@@ -115,4 +115,43 @@ hardware threads, which we included on purpose to see the effect.
 
 ## Results
 
-Still to do: the benchmark numbers and graphs will go here after the full runs (`results/`, `figures/`).
+These numbers come from `python scripts/run_experiments.py --quick` (8000x8000 main image,
+4000x4000 for the schedule/mode/kernel tests, 40 4K images for the batch). Raw data is in `results/`
+and the graphs are in `figures/`. Every parallel output matched the sequential one (`correct = 1`
+in all csv files). The full-size run (20000x20000, 500 images) uses the same commands without `--quick`.
+
+**Thread scaling (rows, static, 8000x8000).** Speedup at 8 threads is only about 2.7x for blur, sharpen,
+Sobel and Laplacian, and 16 threads gives no extra gain (2.7 to 2.85x). The machine has 4 cores / 8 threads,
+and these filters do little work per byte loaded, so they are limited by memory bandwidth and by
+hyper-threading sharing cores rather than by the parallel code.
+
+| filter    | 1 thread (s) | 8 threads (s) | speedup | efficiency |
+|-----------|--------------|---------------|---------|------------|
+| blur 5x5  | 3.63         | 1.32          | 2.73    | 0.34       |
+| sharpen   | 1.71         | 0.63          | 2.81    | 0.35       |
+| sobel     | 0.28         | 0.10          | 2.73    | 0.34       |
+| laplacian | 0.96         | 0.36          | 2.69    | 0.34       |
+
+**Schedules.** static, static:1, dynamic, dynamic:16 and guided all land between 2.63x and 2.70x at 8 threads
+(blur 5x5, 4000x4000). Every row costs the same, so the schedule makes no real difference and static is
+the cheapest choice.
+
+**Rows vs tiles vs pixels.** Tiles of 256x64 and 64x64 match the row version (2.65x at 8 threads, blur 7x7).
+Very wide flat tiles (1024x16) and 512x256 tiles were clearly worse in the single-thread time
+(5.5 s and 5.1 s against 1.5 s), so tile shape matters. Per-pixel parallelism is slower than rows
+(3.6x vs 4.3x with static, 2.1x with dynamic at 8 threads on 2000x2000), because each iteration is tiny and
+the scheduling overhead is visible.
+
+**Batch of 4K images.** For blur the three strategies end up close (outer 4.4x, inner 3.9x, nested 4.1x at 8
+threads). For Sobel, outer is best (4.5x vs 3.6x for inner), since splitting one cheap image across threads
+costs more than processing whole images independently. Nested is about the same as outer.
+
+**Caveats.** The kernel-size test (`results/kernel.csv`) is noisy: for example the sequential 9x9 blur took
+10.1 s and the 15x15 blur 8.8 s, and the 25x25 row version at 1 thread was slower than sequential. This was
+probably caused by other load and CPU throttling on the laptop, so those rows should be re-run on a quiet
+machine (`python scripts/run_experiments.py --quick --only kernel`) before drawing conclusions from them.
+Times are medians of 3 runs on a single laptop.
+
+Graphs: `figures/speedup_vs_threads.png`, `efficiency_vs_threads.png`, `time_vs_threads.png`, `schedules.png`,
+`rows_vs_tiles.png`, `granularity.png`, `kernel_size.png`, `kernel_time.png`, `speedup_vs_size.png`,
+`batch_strategies.png`.
