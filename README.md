@@ -76,6 +76,20 @@ python scripts/run_experiments.py      # --quick for smaller sizes
 python scripts/plot_results.py
 ```
 
+## Web page
+
+`web/index.html` is a page that shows the whole project: filters, parallel design, all the result graphs, and a
+live "thread lab" that runs the same convolution on real Web Workers so you can watch the threads work.
+Open the file in Chrome, Edge or Firefox. If the lab does not start from a double click, serve the folder instead:
+
+```
+cd web
+python -m http.server 8000      # then open http://localhost:8000
+```
+
+`web/data.js` is made from `results/*.csv`. After new experiment runs, refresh it with `python scripts/build_web_data.py`.
+The lab runs in your browser, so its numbers will not match the C and OpenMP results.
+
 ## How it works
 
 **Filters.** Blur uses a k x k Gaussian (sigma picked the same way OpenCV does when sigma = 0, k is

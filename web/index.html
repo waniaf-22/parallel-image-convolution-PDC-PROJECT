@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parallel Image Convolution with OpenMP</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav id="nav">
+  <span class="brand"><i></i>PDC Project</span>
+  <a href="#overview">Overview</a>
+  <a href="#filters">Filters</a>
+  <a href="#design">Parallel design</a>
+  <a href="#lab">Thread lab</a>
+  <a href="#results">Results</a>
+  <a href="#findings">Findings</a>
+  <a href="#method">Method</a>
+  <a href="#code">Code</a>
+  <a href="#run">Run it</a>
+</nav>
+
+<section class="hero" id="overview" style="position:relative">
+  <svg class="hero-cores" id="heroCores" viewBox="0 0 260 260"></svg>
+  <div class="tag">Parallel and Distributed Computing &middot; BCS-7B</div>
+  <h1>Parallel image convolution with <span>OpenMP</span></h1>
+  <p class="sub">Four image filters, written in C, run on one core and then split across many threads. We measured how much faster that gets, and what stops it from getting faster still.</p>
+  <div class="meta">
+    <span><b>Kissa Zehra</b> 23K-0706</span>
+    <span><b>Wania Fatima</b> 23K-0646</span>
+    <span><b>Amna Khan</b> 23K-0856</span>
+    <span>Instructor: <b>Abdullah Saud Fatmi</b></span>
+  </div>
+  <div class="btns">
+    <button class="btn primary" onclick="document.getElementById('lab').scrollIntoView()">Watch the threads work</button>
+    <button class="btn" onclick="document.getElementById('results').scrollIntoView()">See the results</button>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="n" data-count="4">0</div><div class="l">filters: blur, sharpen, Sobel, Laplacian</div></div>
+    <div class="stat"><div class="n" data-count="3.2" data-dec="1" data-suffix="x">0</div><div class="l">best speedup at 8 threads (8000&times;8000)</div></div>
+    <div class="stat"><div class="n" data-count="4.5" data-dec="1" data-suffix="x">0</div><div class="l">best speedup on a 20000&times;20000 image</div></div>
+    <div class="stat"><div class="n" data-count="108" data-suffix="/108">0</div><div class="l">edge-case combinations identical to sequential</div></div>
+  </div>
+</section>
+
+<section class="reveal">
+  <div class="kicker">The idea</div>
+  <h2>One filter, many workers</h2>
+  <p class="lead">Convolution replaces every pixel with a weighted sum of its neighbours. Each output pixel only reads the original picture and writes its own spot, so no two threads ever touch the same data. That makes it a clean data-parallel problem: split the picture, give every thread a piece, and no locks are needed.</p>
+  <div class="grid g3">
+    <div class="card"><h3>1 &middot; Filters</h3><p style="color:var(--muted);margin-top:8px">Blur, sharpen, Sobel and Laplacian, written in C with a plain sequential version as the baseline.</p></div>
+    <div class="card"><h3>2 &middot; Parallel versions</h3><p style="color:var(--muted);margin-top:8px">The same filters with OpenMP, splitting the image by rows, tiles or single pixels, with static, dynamic or guided schedules.</p></div>
+    <div class="card"><h3>3 &middot; Experiments</h3><p style="color:var(--muted);margin-top:8px">Timing from 1 to 16 threads, checked byte by byte against the sequential output, on a 4-core laptop.</p></div>
+  </div>
+</section>
+
+<section id="filters" class="reveal">
+  <div class="kicker">The filters</div>
+  <h2>What each filter does to a picture</h2>
+  <p class="lead">Pixels outside the image are replaced by the nearest edge pixel. Interior pixels take a fast path with no bounds checks. Sobel and Laplacian work on the grayscale image.</p>
+  <div class="grid g2" id="filterCards"></div>
+</section>
+
+<section id="design" class="reveal">
+  <div class="kicker">Parallel design</div>
+  <h2>Three ways to cut up the image</h2>
+  <p class="lead">Every version calls the same function, <code>filter_rect()</code>, which computes one rectangle of the output. Only the rectangles handed to each thread change, so the result is always identical to the sequential one. Colours below show which of 4 threads gets which cell.</p>
+  <div class="grid g3" id="modeCards"></div>
+  <div class="grid g3" style="margin-top:18px">
+    <div class="card"><div class="kicker" style="margin:0 0 6px">static</div><p style="color:var(--muted);margin:0">Rows are divided equally in advance. Lowest overhead.</p></div>
+    <div class="card"><div class="kicker" style="margin:0 0 6px;color:var(--violet)">dynamic</div><p style="color:var(--muted);margin:0">A thread takes the next chunk when it finishes. Good if work is uneven, costs more overhead.</p></div>
+    <div class="card"><div class="kicker" style="margin:0 0 6px;color:var(--pink)">guided</div><p style="color:var(--muted);margin:0">Like dynamic, but chunks start large and shrink toward the end.</p></div>
+  </div>
+</section>
+
+<section id="lab" class="reveal">
+  <div class="kicker">Thread lab &middot; live</div>
+  <h2>Watch real threads filter a picture</h2>
+  <p class="lead">This runs the same convolution in your browser using Web Workers, which are real operating-system threads. Pick a filter and a thread count, press Run, and see which thread computes which part of the picture and how long it takes. The numbers come from your computer right now, so they will differ from the C and OpenMP results below.</p>
+
+  <div class="lab">
+    <div class="card controls">
+      <label>Filter</label>
+      <select id="labFilter">
+        <option value="blur">Gaussian blur</option>
+        <option value="sharpen">Sharpen</option>
+        <option value="sobel">Sobel edges</option>
+        <option value="laplacian">Laplacian edges</option>
+      </select>
+
+      <div class="note" id="labHint" style="margin-top:8px"></div>
+      <div id="kernelRow">
+        <label class="rowline"><span>Blur kernel</span><span class="pill" id="kernelVal">15x15</span></label>
+        <input type="range" id="labKernel" min="3" max="25" step="2" value="15">
+      </div>
+
+      <label class="rowline"><span>Threads</span><span class="pill" id="threadVal">4</span></label>
+      <input type="range" id="labThreads" min="1" max="16" step="1" value="4">
+
+      <label>How work is split</label>
+      <div class="seg" id="labMode"><button data-v="rows" class="on">Rows</button><button data-v="tiles">Tiles</button></div>
+
+      <label>Schedule</label>
+      <div class="seg" id="labSched"><button data-v="static" class="on">static</button><button data-v="dynamic">dynamic</button><button data-v="guided">guided</button></div>
+
+      <label class="rowline"><span>Chunk (rows per task)</span><span class="pill" id="chunkVal">16</span></label>
+      <input type="range" id="labChunk" min="0" max="6" step="1" value="4">
+
+      <label>Picture</label>
+      <select id="labSize">
+        <option value="800x500">800 &times; 500</option>
+        <option value="1200x750" selected>1200 &times; 750</option>
+        <option value="1600x1000">1600 &times; 1000</option>
+      </select>
+      <label class="check"><input type="checkbox" id="labOwner" checked> Colour the picture by thread</label>
+      <div style="margin-top:10px"><span class="btn" style="padding:7px 14px;font-size:13px;display:inline-block" id="labUploadBtn">Use my own photo</span><input type="file" id="labFile" accept="image/*" hidden></div>
+
+      <div class="btns" style="margin-top:18px">
+        <button class="btn primary" id="labRun">Run</button>
+        <button class="btn" id="labSweep">Sweep 1 &rarr; 16 threads</button>
+      </div>
+      <div class="status" id="labStatus"></div>
+      <div class="note" id="labCores"></div>
+    </div>
+
+    <div>
+      <div class="stage" id="stage">
+        <canvas id="labOut"></canvas>
+        <canvas id="labOwnerCv" class="ov"></canvas>
+        <canvas id="labFlash" class="ov"></canvas>
+        <div class="badge" id="labBadge">ready</div>
+      </div>
+      <div class="readouts">
+        <div class="ro"><div class="v" id="rTime">-</div><div class="t">time</div></div>
+        <div class="ro"><div class="v" id="rThreads">-</div><div class="t">threads</div></div>
+        <div class="ro good"><div class="v" id="rSpeed">-</div><div class="t">speedup vs 1 thread</div></div>
+        <div class="ro"><div class="v" id="rEff">-</div><div class="t">efficiency</div></div>
+        <div class="ro"><div class="v" id="rOk">-</div><div class="t">same as 1 thread</div></div>
+      </div>
+      <div class="threads" id="threadGrid"></div>
+      <div class="timeline-wrap">
+        <h4>Timeline: when each thread was busy</h4>
+        <canvas id="labTimeline" width="1000" height="210"></canvas>
+      </div>
+      <div class="sweep card" id="sweepBox" style="display:none">
+        <h4>Speedup from your sweep</h4>
+        <div class="chart-box"><div id="sweepChart"></div></div>
+        <div class="note">Dashed line is ideal speedup. If your curve flattens, your computer has run out of free cores or memory bandwidth, the same limit seen in the C results.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="results" class="reveal">
+  <div class="kicker">Results</div>
+  <h2>What we measured in C with OpenMP</h2>
+  <p class="lead">Test machine: Intel Core i5-1145G7 (4 cores, 8 threads), 16 GB RAM, Windows 11, GCC 16.2 with <code>-O3 -march=native -fopenmp</code>. Each setting ran once as warm-up and then 3 times. Speedup uses the fastest of the 3 runs. Hover over the charts for exact values.</p>
+  <div class="tabs" id="resTabs"></div>
+  <div id="resBody"></div>
+</section>
+
+<section id="findings" class="reveal">
+  <div class="kicker">What it means</div>
+  <h2>Findings and why</h2>
+  <div class="card finding">
+    <table class="t" id="findTable"></table>
+  </div>
+  <div class="grid g2" style="margin-top:18px">
+    <div class="card">
+      <h3 style="margin-bottom:8px">Why not 8&times; on 8 threads?</h3>
+      <p style="color:var(--muted)">The CPU has only 4 physical cores. The 8 threads are hyper-threading, where two threads share one core and add only a small gain. These filters also read a lot of memory for very little arithmetic, so memory speed becomes the limit. More threads than that just wait. The code is not the problem, the hardware is.</p>
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:8px">Limits of these measurements</h3>
+      <ul style="color:var(--muted);margin:0;padding-left:18px">
+        <li>One laptop, Windows, with noisy timings.</li>
+        <li>Most tests used reduced sizes, because the biggest runs take hours. Only thread scaling was also run at 20000&times;20000.</li>
+        <li>A few values are noise: 3&times;3 blur kernel (6.5&times;), 20000&times;20000 blur (1.4&times;), 1000&times;1000 Sobel.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="method" class="reveal">
+  <div class="kicker">Method</div>
+  <h2>How we know the output is correct</h2>
+  <div class="grid g2">
+    <div class="card">
+      <h3 style="margin-bottom:8px">Byte-by-byte check</h3>
+      <p style="color:var(--muted)">The benchmark keeps the sequential output and compares every parallel output with it, counting differing pixels. They can match exactly, not just nearly, because each pixel is computed by one thread with the same steps in the same order. We also tried odd sizes (3001&times;1999, tile 100&times;37, chunk 7): all 108 combinations matched.</p>
+      <div class="warn">The big thread-scaling runs skipped the check to save memory, so we checked the 8000&times;8000 rows, static, 8-thread runs separately afterwards. All four filters matched.</div>
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:8px">Source files</h3>
+      <table class="t">
+        <tr><td>image.c</td><td>load and save images, test picture, RGB to gray</td></tr>
+        <tr><td>filters.c</td><td>the four filters and <code>filter_rect()</code></td></tr>
+        <tr><td>conv.c</td><td>sequential, rows, tiles and pixels versions</td></tr>
+        <tr><td>bench.c</td><td>timing, repetition, correctness check</td></tr>
+        <tr><td>batch.c</td><td>many-image benchmark: outer, inner, nested</td></tr>
+        <tr><td>demo.c</td><td>before and after pictures</td></tr>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section id="code" class="reveal">
+  <div class="kicker">The key code</div>
+  <h2>One line makes it parallel</h2>
+  <p class="lead">This is the whole row-parallel version from <code>src/conv.c</code>. OpenMP splits the loop iterations among the threads, and each iteration filters one row.</p>
+  <pre class="code"><span class="k">void</span> <span class="f">conv_omp_rows</span>(<span class="k">const</span> Image *in, Image *out, <span class="k">const</span> Filter *f, <span class="k">int</span> threads)
+{
+    <span class="k">const int</span> H = in-&gt;h, W = in-&gt;w;
+    <span class="p">#pragma omp parallel for num_threads(threads) schedule(runtime)</span>
+    <span class="k">for</span> (<span class="k">int</span> y = 0; y &lt; H; y++)
+        <span class="f">filter_rect</span>(in, out, f, y, y + 1, 0, W);   <span class="c">// one row per iteration</span>
+}</pre>
+</section>
+
+<section id="run" class="reveal">
+  <div class="kicker">Try it yourself</div>
+  <h2>Run the C project</h2>
+  <div class="grid g2">
+    <div class="card steps">
+      <div><b>Build</b><div class="cmd"><span>mingw32-make</span><button data-copy="mingw32-make">copy</button></div></div>
+      <div><b>Before and after pictures</b><div class="cmd"><span>.\demo</span><button data-copy=".\demo">copy</button></div></div>
+      <div><b>Benchmark with 1, 2, 4 and 8 threads</b><div class="cmd"><span>.\bench -n 2000 -f all -m rows -s static -t 1,2,4,8</span><button data-copy=".\bench -n 2000 -f all -m rows -s static -t 1,2,4,8">copy</button></div></div>
+      <div><b>Watch the cores in the terminal</b><div class="cmd"><span>powershell -ExecutionPolicy Bypass -File scripts/live_demo.ps1</span><button data-copy="powershell -ExecutionPolicy Bypass -File scripts/live_demo.ps1">copy</button></div></div>
+    </div>
+    <div class="card">
+      <h3 style="margin-bottom:8px">Conclusion</h3>
+      <p style="color:var(--muted)">Splitting the image by rows with OpenMP is simple, correct and gives about 3&times; on a 4-core laptop, and up to 4.5&times; on a very large image. Tiles, dynamic scheduling and nesting did not help for this uniform workload, and tasks that are too small (one pixel) hurt a lot. For many images, giving each thread whole images works best.</p>
+      <p style="color:var(--muted)">Next steps: SIMD vectorisation, combining filters to cut memory traffic, a GPU version, and repeating the full-size runs on a machine with more cores.</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <span>Parallel Image Convolution with OpenMP &middot; PDC semester project &middot; BCS-7B</span>
+  <span>Kissa Zehra &middot; Wania Fatima &middot; Amna Khan</span>
+</footer>
+
+<div class="tip" id="tip"></div>
+
+<script src="data.js"></script>
+<script src="charts.js"></script>
+<script src="main.js"></script>
+<script src="lab.js"></script>
+</body>
+</html>
