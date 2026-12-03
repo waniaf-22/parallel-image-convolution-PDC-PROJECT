@@ -76,19 +76,19 @@ python scripts/run_experiments.py      # --quick for smaller sizes
 python scripts/plot_results.py
 ```
 
-## Web page
+## Simulation
 
-`web/index.html` is a page that shows the whole project: filters, parallel design, all the result graphs, and a
-live "thread lab" that runs the same convolution on real Web Workers so you can watch the threads work.
-Open the file in Chrome, Edge or Firefox. If the lab does not start from a double click, serve the folder instead:
+`simulation/index.html` is a small page where you can watch the threads work. It runs the same convolution on real
+Web Workers in your browser: choose a filter, thread count, rows or tiles, and a schedule, press Run, and see which thread
+computes which part of the picture, a live timeline, the speedup and a check that the result matches the 1-thread result.
+Open the file in Chrome, Edge or Firefox. If it does not start from a double click, serve the folder:
 
 ```
-cd web
+cd simulation
 python -m http.server 8000      # then open http://localhost:8000
 ```
 
-`web/data.js` is made from `results/*.csv`. After new experiment runs, refresh it with `python scripts/build_web_data.py`.
-The lab runs in your browser, so its numbers will not match the C and OpenMP results.
+It runs in the browser, so its numbers will not match the C and OpenMP results.
 
 ## How it works
 

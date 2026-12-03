@@ -45,7 +45,7 @@ nav .brand i { width: 10px; height: 10px; border-radius: 50%; background: var(--
 nav a { color: var(--muted); padding: 6px 12px; border-radius: 999px; font-size: 14px; transition: .15s; }
 nav a:hover, nav a.active { color: var(--text); background: rgba(255, 255, 255, .07); }
 
-section { max-width: 1180px; margin: 0 auto; padding: 84px 24px 20px; }
+section { max-width: 1180px; margin: 0 auto; padding: 36px 24px 20px; }
 .kicker { color: var(--cyan); font-size: 13px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; margin-bottom: 10px; }
 h2 { font-size: clamp(28px, 4vw, 42px); margin-bottom: 14px; }
 .lead { color: var(--muted); font-size: 18px; max-width: 760px; margin-bottom: 30px; }

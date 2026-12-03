@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thread simulation - Parallel Image Convolution</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="lab" style="padding-top:36px">
+  <div class="kicker">Parallel Image Convolution &middot; simulation</div>
+  <h2>Watch real threads filter a picture</h2>
+  <p class="lead">Pick a filter and a thread count, then press Run. The same convolution runs on real Web Workers (operating-system threads), and you can see which thread computes which part of the picture, when each thread is busy, and how much faster it gets. Numbers come from your computer right now.</p>
+  <div class="lab">
+    <div class="card controls">
+      <label>Filter</label>
+      <select id="labFilter">
+        <option value="blur">Gaussian blur</option>
+        <option value="sharpen">Sharpen</option>
+        <option value="sobel">Sobel edges</option>
+        <option value="laplacian">Laplacian edges</option>
+      </select>
+
+      <div class="note" id="labHint" style="margin-top:8px"></div>
+      <div id="kernelRow">
+        <label class="rowline"><span>Blur kernel</span><span class="pill" id="kernelVal">15x15</span></label>
+        <input type="range" id="labKernel" min="3" max="25" step="2" value="15">
+      </div>
+
+      <label class="rowline"><span>Threads</span><span class="pill" id="threadVal">4</span></label>
+      <input type="range" id="labThreads" min="1" max="16" step="1" value="4">
+
+      <label>How work is split</label>
+      <div class="seg" id="labMode"><button data-v="rows" class="on">Rows</button><button data-v="tiles">Tiles</button></div>
+
+      <label>Schedule</label>
+      <div class="seg" id="labSched"><button data-v="static" class="on">static</button><button data-v="dynamic">dynamic</button><button data-v="guided">guided</button></div>
+
+      <label class="rowline"><span>Chunk (rows per task)</span><span class="pill" id="chunkVal">16</span></label>
+      <input type="range" id="labChunk" min="0" max="6" step="1" value="4">
+
+      <label>Picture</label>
+      <select id="labSize">
+        <option value="800x500">800 &times; 500</option>
+        <option value="1200x750" selected>1200 &times; 750</option>
+        <option value="1600x1000">1600 &times; 1000</option>
+      </select>
+      <label class="check"><input type="checkbox" id="labOwner" checked> Colour the picture by thread</label>
+      <div style="margin-top:10px"><span class="btn" style="padding:7px 14px;font-size:13px;display:inline-block" id="labUploadBtn">Use my own photo</span><input type="file" id="labFile" accept="image/*" hidden></div>
+
+      <div class="btns" style="margin-top:18px">
+        <button class="btn primary" id="labRun">Run</button>
+        <button class="btn" id="labSweep">Sweep 1 &rarr; 16 threads</button>
+      </div>
+      <div class="status" id="labStatus"></div>
+      <div class="note" id="labCores"></div>
+    </div>
+
+    <div>
+      <div class="stage" id="stage">
+        <canvas id="labOut"></canvas>
+        <canvas id="labOwnerCv" class="ov"></canvas>
+        <canvas id="labFlash" class="ov"></canvas>
+        <div class="badge" id="labBadge">ready</div>
+      </div>
+      <div class="readouts">
+        <div class="ro"><div class="v" id="rTime">-</div><div class="t">time</div></div>
+        <div class="ro"><div class="v" id="rThreads">-</div><div class="t">threads</div></div>
+        <div class="ro good"><div class="v" id="rSpeed">-</div><div class="t">speedup vs 1 thread</div></div>
+        <div class="ro"><div class="v" id="rEff">-</div><div class="t">efficiency</div></div>
+        <div class="ro"><div class="v" id="rOk">-</div><div class="t">same as 1 thread</div></div>
+      </div>
+      <div class="threads" id="threadGrid"></div>
+      <div class="timeline-wrap">
+        <h4>Timeline: when each thread was busy</h4>
+        <canvas id="labTimeline" width="1000" height="210"></canvas>
+      </div>
+      <div class="sweep card" id="sweepBox" style="display:none">
+        <h4>Speedup from your sweep</h4>
+        <div class="chart-box"><div id="sweepChart"></div></div>
+        <div class="note">Dashed line is ideal speedup. If your curve flattens, your computer has run out of free cores or memory bandwidth, the same limit seen in the C results.</div>
+      </div>
+    </div>
+  </div>
+
+</section>
+<div class="tip" id="tip"></div>
+<script src="charts.js"></script>
+<script src="lab.js"></script>
+</body>
+</html>
